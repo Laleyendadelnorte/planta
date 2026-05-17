@@ -1,0 +1,371 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // Authentication
+  email                 String   @unique
+  passwordHash          String
+  
+  // User data
+  name                  String?
+  
+  // Location & Climate (for automatic recommendations)
+  locationCity          String?
+  locationCountry       String?
+  locationLatitude      Float?
+  locationLongitude     Float?
+  locationLastUpdated   DateTime?
+  
+  // Climate data (cached from weather API)
+  avgTemperatureC       Float?
+  avgHumidityPercent    Float?
+  climateZone           String?  // "tropical", "temperate", "arid", etc.
+  
+  // Notification preferences
+  pushNotificationsEnabled Boolean @default(true)
+  emailNotificationsEnabled Boolean @default(true)
+  pushToken             String?  // For push notifications
+  
+  // Relationships
+  plants                Plant[]
+  diagnoses             PlantDiagnosis[]
+  climateSnapshots      ClimateSnapshot[]
+  
+  @@index([email])
+}
+
+model PlantDiagnosis {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // User relationship (optional for anonymous diagnoses)
+  userId                Int?
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Image reference
+  imageKey              String
+  
+  // User input
+  userDescription       String   @db.Text
+  potSize               String?
+  substrate             String?
+  location              String?
+  climate               String?
+  
+  // AI Analysis Results (stored as JSON for flexibility)
+  plantIdentification   String   @db.Text  // JSON: { commonName, scientificName, confidence }
+  mainDiagnosis         String   @db.Text  // JSON: { problem, description, probability }
+  alternatives          String   @db.Text  // JSON: [{ problem, description, probability }]
+  severity              String              // "Leve" | "Moderada" | "Crítica"
+  isContagious          Boolean
+  
+  // Action plans
+  actionToday           String   @db.Text  // JSON: [steps]
+  actionWeek            String   @db.Text  // JSON: { description, steps }
+  actionMonth           String   @db.Text  // JSON: { description, steps }
+  
+  // Recommendations
+  wateringRecommendation String  @db.Text  // JSON: { mlPerWatering, frequency, signals, tips }
+  lightRecommendation    String  @db.Text  // JSON: { idealLight, currentAssessment, adjustments }
+  
+  // Ongoing long-term care
+  ongoingCare           String   @db.Text  // JSON: { wateringSchedule, fertilization, pruning, repotting, commonIssues, seasonalCare }
+  
+  // Additional info
+  toxicityWarning       String?  @db.Text
+  organicTreatment      String?  @db.Text
+  chemicalTreatment     String?  @db.Text
+  preventionTips        String   @db.Text
+  
+  // Follow-up questions
+  followUpQuestions     String   @db.Text  // JSON: [questions]
+  
+  // Full AI response (for reference)
+  fullResponse          String   @db.Text
+  potMeasurements       String?  @db.Text
+  canopyMeasurements    String?  @db.Text
+  healthAssessment      String?  @db.Text
+  needsMoreInfo         String?  @db.Text
+  confidenceScore       Float?
+  confidenceLabel       String?
+  evidenceJson          String?  @db.Text
+  limitationsJson       String?  @db.Text
+  sourceReferencesJson  String?  @db.Text
+  imageAnalyses         ImageAnalysisResult[]
+  
+  @@index([userId])
+}
+
+model Plant {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // User relationship (optional to allow migration of existing data)
+  userId                Int?
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Basic info
+  plantName             String
+  speciesCommon         String?
+  speciesScientific     String?
+  identificationConfidence Float?
+  plantType             String?  // "suculenta", "tropical", "aromática", "huerto", "árbol", etc.
+  
+  // Growing conditions
+  locationType          String?  // "interior" | "exterior"
+  potSize               String?
+  substrateType         String?
+  lightCondition        String?
+  wateringFrequency     String?
+  
+  // POT MEASUREMENTS (automatic or calibrated)
+  potDiameterCm         Float?
+  potHeightCm           Float?
+  potVolumeLiters       Float?
+  potMeasurementConfidence Float?
+  potMeasurementMethod  String?  // "vision", "calibration", "manual", "estimated"
+  potCalibrationObject  String?  // "card", "coin", "ruler", etc.
+  
+  // SURFACE/AREA MEASUREMENTS
+  canopyAreaCm2         Float?   // For potted plants - leaf surface area
+  groundAreaM2          Float?   // For garden/huerto - ground area
+  areaMeasurementMethod String?  // "vision", "ar", "manual"
+  areaMeasurementConfidence Float?
+  
+  // LOCATION & ENVIRONMENT
+  specificLocationLat   Float?   // Specific location of this plant (if outdoor)
+  specificLocationLon   Float?
+  indoorRoom            String?  // "sala", "cocina", "balcón", etc.
+  nearWindow            Boolean? // Is it near a window?
+  sunExposureHours      Float?   // Hours of direct sun per day
+  
+  // TEMPERATURE & SENSORS
+  lastTempReadingC      Float?
+  lastTempReadingAt     DateTime?
+  tempReadingSource     String?  // "device_sensor", "weather_api", "user_input", "estimated"
+  lastHumidityPercent   Float?
+  lastHumidityAt        DateTime?
+  
+  // User notes
+  notes                 String?  @db.Text
+  
+  // Initial photo (optional)
+  initialImageKey       String?
+  
+  // Health tracking
+  currentHealthStatus   String   @default("unknown")  // "healthy" | "needs_attention" | "critical" | "unknown"
+  lastCheckupDate       DateTime?
+  
+  // Relationships
+  chats                 PlantChat[]
+  messages              PlantMessage[]
+  followUps             FollowUp[]
+  healthLogs            HealthLog[]
+  careReminders         CareReminder[]
+  climateSnapshots      ClimateSnapshot[]
+  imageAnalyses         ImageAnalysisResult[]
+  inferenceLogs         InferenceLog[]
+  
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model PlantChat {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // Relationship to plant
+  plantId               Int
+  plant                 Plant    @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  
+  // Chat metadata
+  title                 String?  // Optional title for the chat
+  
+  @@index([plantId])
+  @@index([createdAt])
+}
+
+model PlantMessage {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // Relationship to plant
+  plantId               Int
+  plant                 Plant    @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  
+  // Message content
+  role                  String   // "user" | "assistant"
+  text                  String   @db.Text
+  imageKeys             String?  @db.Text  // JSON array of image keys
+  
+  // Voice support
+  isVoiceMessage        Boolean  @default(false)
+  voiceTranscription    String?  @db.Text  // Original voice transcription
+  voiceLanguage         String?  // Language detected
+  
+  // Structured diagnosis data (only for assistant messages)
+  structuredData        String?  @db.Text  // JSON with diagnosis, plan, etc.
+  
+  @@index([plantId])
+  @@index([createdAt])
+}
+
+model FollowUp {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // Relationship to plant
+  plantId               Int
+  plant                 Plant    @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  
+  // Follow-up details
+  dueDate               DateTime
+  goal                  String   @db.Text  // What to check/do
+  status                String   @default("pending")  // "pending" | "completed" | "dismissed"
+  completedAt           DateTime?
+  
+  // Notes when completed
+  completionNotes       String?  @db.Text
+  
+  @@index([plantId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model HealthLog {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // Relationship to plant
+  plantId               Int
+  plant                 Plant    @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  
+  // Log details
+  healthStatus          String   // "healthy" | "needs_attention" | "critical" | "improving" | "declining"
+  notes                 String?  @db.Text
+  imageKeys             String?  @db.Text  // JSON array of image keys
+  
+  // Measurements (optional)
+  height                Float?   // in cm
+  leafCount             Int?
+  newGrowth             Boolean  @default(false)
+  
+  @@index([plantId])
+  @@index([createdAt])
+}
+
+model CareReminder {
+  id                    Int      @id @default(autoincrement())
+  createdAt             DateTime @default(now())
+  
+  // Relationship to plant
+  plantId               Int
+  plant                 Plant    @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  
+  // Reminder details
+  taskType              String   // "watering" | "fertilizing" | "pruning" | "repotting" | "pest_check" | "custom"
+  title                 String
+  description           String?  @db.Text
+  
+  // Recurrence settings
+  isRecurring           Boolean  @default(true)
+  frequencyDays         Int      // How many days between tasks
+  
+  // Next occurrence
+  nextDueDate           DateTime
+  
+  // Status
+  isActive              Boolean  @default(true)
+  
+  // Last completion
+  lastCompletedAt       DateTime?
+  completionCount       Int      @default(0)
+  
+  // Notification tracking
+  lastNotificationSentAt DateTime?
+  notificationsSentCount Int     @default(0)
+  isOverdue             Boolean  @default(false)
+  
+  @@index([plantId])
+  @@index([nextDueDate])
+  @@index([isActive])
+}
+
+model ClimateSnapshot {
+  id                Int      @id @default(autoincrement())
+  createdAt         DateTime @default(now())
+  userId            Int?
+  plantId           Int?
+  source            String
+  temperatureC      Float?
+  humidityPercent   Float?
+  conditionSummary  String?
+  rawPayload        String?  @db.Text
+  plant             Plant?   @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  user              User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([plantId])
+  @@index([userId])
+}
+
+model ImageAnalysisResult {
+  id                 Int             @id @default(autoincrement())
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  plantId            Int?
+  diagnosisId        Int?
+  imageKey           String
+  status             String          @default("pending")
+  provider           String          @default("planta-ai")
+  confidenceScore    Float?
+  qualityScore       Float?
+  overallState       String?
+  probableGroup      String?
+  speciesCandidates  String?         @db.Text
+  visibleSymptoms    String?         @db.Text
+  evidenceJson       String?         @db.Text
+  limitationsJson    String?         @db.Text
+  analysisJson       String?         @db.Text
+  notes              String?         @db.Text
+  diagnosis          PlantDiagnosis? @relation(fields: [diagnosisId], references: [id], onDelete: Cascade)
+  plant              Plant?          @relation(fields: [plantId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([diagnosisId])
+  @@index([plantId])
+  @@index([status])
+}
+
+model InferenceLog {
+  id                   Int          @id @default(autoincrement())
+  createdAt            DateTime     @default(now())
+  plantId              Int
+  userMessageId        Int?
+  assistantMessageId   Int?
+  engineVersion        String
+  primaryHypothesis    String
+  confidenceScore      Float
+  evidenceJson         String       @db.Text
+  limitationsJson      String       @db.Text
+  sourceReferencesJson String?      @db.Text
+  outputJson           String       @db.Text
+  plant                Plant        @relation(fields: [plantId], references: [id], onDelete: Cascade)
+
+  @@index([assistantMessageId])
+  @@index([createdAt])
+  @@index([plantId])
+  @@index([userMessageId])
+}
